@@ -140,6 +140,24 @@ main{padding-bottom:100px}
       <a class="citem" href="https://bubule83.github.io/Compagnon-rptx/" target="_blank" rel="noopener"><b>🦺 Compagnon RPTX</b><span>Ouvrir l’application Compagnon RPTX.</span></a>
       <a class="citem" href="https://bubule83.github.io/Compagnon-chantier/" target="_blank" rel="noopener"><b>🏗️ Compagnon chantier</b><span>Ouvrir l’application Compagnon chantier.</span></a>
       <div class="citem off"><b>💶 Paye</b><span>Développement en cours.</span></div>
+      <a class="citem" id="appstopgo" style="display:none" target="_blank" rel="noopener"><b>🛑 Stop and Go</b><span>Ouvrir l’application Stop and Go.</span></a>
+      <div class="citem off" id="appstopgo_off"><b>🛑 Stop and Go</b><span>Développement en cours.</span></div>
+      <a class="citem" id="appprest" style="display:none" target="_blank" rel="noopener"><b>📋 Prestations</b><span>Ouvrir la fonction Prestations.</span></a>
+      <div class="citem off" id="appprest_off"><b>📋 Prestations</b><span>Développement en cours.</span></div>
+      <button class="citem" id="brgbtn"><b>🔄 Échange d’infos</b><span id="brginfo"></span></button>
+      <div id="brgbox" class="smsbox" style="display:none;font-size:13px;margin:0">
+        <div id="brgstat"></div>
+        <button id="brgimp" style="width:100%;margin-top:8px">📥 Importer les numéros des autres applications</button>
+        <div class="note" id="brgmsg" style="margin-top:6px"></div>
+      </div>
+      <button class="citem" id="annbtn"><b>📢 Annonces de trains</b><span id="anninfo"></span></button>
+      <div id="annpanel" class="smsbox" style="display:none;margin:0">
+        <div class="talert warn" style="margin:0 0 8px 0">⚠ Cette fonction est retirée pour le moment pour des raisons de sécurité.</div>
+        <label>Code d’activation</label>
+        <input id="anncode" type="password" inputmode="numeric" autocomplete="off" maxlength="12" style="width:100%;box-sizing:border-box">
+        <div class="note" id="annmsg" style="margin-top:6px"></div>
+        <div class="row" style="margin-top:8px"><button class="p" id="annok">Valider</button><button id="anncancel">Annuler</button></div>
+      </div>
       <button class="citem" id="instbtn"><b>📲 Raccourci</b><span>Ajoute l’icône COMPAGNON sur l’écran d’accueil pour ouvrir l’application en un appui.</span></button>
       <button class="citem" id="sharebtn"><b>📤 Partager</b><span>Partager cette application facilement. Le partage se fait en un clic pour d’autres agents SNCF : SMS, mail, WhatsApp, Bluetooth…</span></button>
     </div>
@@ -541,7 +559,7 @@ main{padding-bottom:100px}
   /* ---------- surveillance de zone (INDICATIF, voyageurs seulement) ---------- */
   var SIRI='https://proxy.transport.data.gouv.fr/resource/sncf-siri-lite-estimated-timetable';
   var ALERT_MIN=20,ZONE_KM=0.5,VOIE={inc:null,dec:null}; /* VOIE ex. {inc:'1',dec:'2'} */
-  var voies=null,feedAttempt=0,mapActive=false,feedN=0,gares=null,zoneOn=false,zonePk=null,journeys=[],feedT=0,feedErr='',zTimer=null,fTimer=null,zKey='';
+  var annoncesOn=false,voies=null,feedAttempt=0,mapActive=false,feedN=0,gares=null,zoneOn=false,zonePk=null,journeys=[],feedT=0,feedErr='',zTimer=null,fTimer=null,zKey='';
   function loadGares(){return gares?Promise.resolve(gares):fetch('gares.json?v=3').then(function(r){return r.json()}).then(function(a){gares={};a.forEach(function(g){if(!g.l){g.l={};g.l['930000']=g.pk}gares[g.u]=g});return gares})}
   function tms(x){var t=Date.parse(x);return isNaN(t)?null:t}
   function walk(o,out){
@@ -625,6 +643,7 @@ main{padding-bottom:100px}
     return out;
   }
   function activeZone(){
+    if(!annoncesOn)return null;
     if(zoneOn)return {z:zonePk,L:cur&&cur.d<2000?cur.l:DEF};
     if(lost&&estNow!=null&&lastFix)return {z:estNow,L:lastFix.l};
     if(cur)return {z:cur.pk,L:cur.l,d:cur.d};
@@ -1063,7 +1082,7 @@ main{padding-bottom:100px}
   /* BUG_KEY : clé d'accès gratuite Web3Forms (web3forms.com). Elle peut être publique. Les signalements arrivent alors
      dans la boîte mail choisie à la création de la clé, sans passer par la messagerie de l'utilisateur.
      Si BUG_KEY est vide, l'appli ouvre le mail de l'utilisateur vers BUG_TO. */
-  var APP_VER='v1.9 (2026-11-28)',BUG_KEY='',BUG_TO='yann.hochet@reseau.sncf.fr';
+  var APP_VER='v2.0 (2026-12-07)',BUG_KEY='',BUG_TO='yann.hochet@reseau.sncf.fr';
   $('ver').textContent=APP_VER;
   $('bugnote').textContent=BUG_KEY?'Le message est envoyé directement au créateur de l’application, par le service externe Web3Forms : ton application de mail et ton adresse ne sont pas utilisées. N’y mets aucune information confidentielle.':'Le message s’ouvre dans ton application de mail : il te reste à l’envoyer.';
   function bugText(){
@@ -1095,6 +1114,78 @@ main{padding-bottom:100px}
     if(!navigator.clipboard){m.textContent='Copie impossible sur cet appareil.';return}
     navigator.clipboard.writeText(bugText()).then(function(){m.textContent='Message copié.'},function(){m.textContent='Copie impossible.'});
   };
+  /* ---------- annonces de trains : activées par un code ---------- */
+  /* Barrière légère : le code n'est pas écrit en clair, mais un code à 4 chiffres reste facile à deviner. */
+  var ANN_HASH='976ab5a39aa7ece217827a205b0f7b7c748fe2ea5090d6bfb691ee4144036968';
+  try{annoncesOn=localStorage.getItem('compagnon_annonces')==='on'}catch(e){}
+  function annUi(){$('anninfo').textContent=annoncesOn?'Activées ✓ — touche pour les désactiver.':'Désactivées. Touche pour demander l’activation.'}
+  async function annHash(t){var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('compagnon:'+t));return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,'0')}).join('')}
+  $('annbtn').onclick=function(){
+    if(annoncesOn){
+      if(confirm('Désactiver les annonces de trains ?')){annoncesOn=false;try{localStorage.removeItem('compagnon_annonces')}catch(e){}annUi();renderZone()}
+      return;
+    }
+    var p=$('annpanel');p.style.display=p.style.display==='none'?'':'none';$('annmsg').textContent='';$('anncode').value='';
+  };
+  $('anncancel').onclick=function(){$('annpanel').style.display='none';$('anncode').value=''};
+  $('annok').onclick=async function(){
+    var c=$('anncode').value.trim();if(!c)return;
+    var h;try{h=await annHash(c)}catch(e){$('annmsg').textContent='Vérification impossible sur cet appareil.';return}
+    $('anncode').value='';
+    if(h===ANN_HASH){
+      annoncesOn=true;try{localStorage.setItem('compagnon_annonces','on')}catch(e){}
+      $('annpanel').style.display='none';annUi();feedAttempt=0;renderZone();
+    }else $('annmsg').textContent='Code incorrect.';
+  };
+  annUi();
+  /* ---------- autres applications COMPAGNON : adresses des modules ---------- */
+  var APPS={stopgo:'',prestations:''};   /* renseigner ici les adresses https://… quand elles existent */
+  [['stopgo','appstopgo'],['prestations','appprest']].forEach(function(a){
+    if(APPS[a[0]]){var l=$(a[1]);l.href=APPS[a[0]];l.style.display='';$(a[1]+'_off').style.display='none'}
+  });
+  /* ---------- échange d'infos entre applications COMPAGNON (même téléphone) ---------- */
+  var BRIDGE_KEY='compagnon:shared',bridgeOn=false,bridgeCh=null;
+  try{bridgeOn=localStorage.getItem('compagnon_bridge')==='on'}catch(e){}
+  try{if(window.BroadcastChannel)bridgeCh=new BroadcastChannel('compagnon')}catch(e){}
+  function bridgePublish(){
+    if(!bridgeOn)return;
+    var pk=lost&&estNow!=null?estNow:(cur?cur.pk:null),pos=null;
+    if(cur&&pk!=null)pos={ligne:cur.l,pk:Math.round(pk*1000)/1000,pkTexte:fmtPk(pk),distanceVoie:Math.round(cur.d),estime:!!lost,lat:last?last[0]:null,lon:last?last[1]:null,precision:lastAcc};
+    var data={v:1,source:'COMPAGNON',version:APP_VER,t:Date.now(),position:pos,repertoire:rep.filter(Boolean).map(function(c){return {n:c.n,t:c.t}}),annonces:{actives:annoncesOn,alerte:String(zState).indexOf('alert:')===0}};
+    try{localStorage.setItem(BRIDGE_KEY,JSON.stringify(data))}catch(e){}
+    try{if(bridgeCh)bridgeCh.postMessage(data)}catch(e){}
+  }
+  function bridgeOthers(){
+    var out=[];
+    try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf('compagnon:app:')===0){var d=JSON.parse(localStorage.getItem(k)||'null');if(d)out.push({app:k.slice(14),t:d.t||0,rep:d.repertoire||[]})}}}catch(e){}
+    return out;
+  }
+  function brgStatus(){
+    var o=bridgeOthers().filter(function(x){return Date.now()-x.t<60000});
+    $('brgstat').textContent=o.length?('Applications connectées : '+o.map(function(x){return x.app}).join(', ')):'Aucune autre application COMPAGNON connectée pour l’instant.';
+  }
+  function brgUi(){
+    $('brginfo').textContent=bridgeOn?'Activé ✓ : ligne, PK, numéros du répertoire et état des annonces sont partagés avec les autres applications COMPAGNON de ce téléphone. Touche pour désactiver.':'Désactivé : rien n’est partagé. Touche pour activer le partage avec les autres applications COMPAGNON.';
+    $('brgbox').style.display=bridgeOn?'':'none';if(bridgeOn)brgStatus();
+  }
+  $('brgbtn').onclick=function(){
+    bridgeOn=!bridgeOn;
+    try{if(bridgeOn)localStorage.setItem('compagnon_bridge','on');else{localStorage.removeItem('compagnon_bridge');localStorage.removeItem(BRIDGE_KEY)}}catch(e){}
+    if(bridgeOn)bridgePublish();
+    brgUi();
+  };
+  $('brgimp').onclick=function(){
+    var added=0;
+    bridgeOthers().forEach(function(x){(x.rep||[]).forEach(function(c){
+      if(!c||!c.n||!c.t)return;
+      if(rep.some(function(r){return r&&r.n===c.n&&r.t===c.t}))return;
+      var i=rep.indexOf(null);if(i<0)return;
+      rep[i]={n:String(c.n).slice(0,20),t:String(c.t).replace(/[^0-9 +.]/g,'')};added++;
+    })});
+    repSave();repDraw();$('brgmsg').textContent=added?added+' numéro(s) importé(s) dans le répertoire.':'Aucun nouveau numéro à importer, ou répertoire plein.';
+  };
+  brgUi();
+  setInterval(function(){bridgePublish();if(bridgeOn)brgStatus()},2000);
   /* ---------- menu COMPAGNON ---------- */
   $('cbtn').onclick=function(){var m=$('cmenu'),o=m.style.display==='none';m.style.display=o?'':'none';$('cbtn').textContent=o?'🧰 Outils COMPAGNON ▴':'🧰 Outils COMPAGNON ▾';$('cbtn').setAttribute('aria-expanded',o)};
   /* ---------- partager l'application ---------- */
